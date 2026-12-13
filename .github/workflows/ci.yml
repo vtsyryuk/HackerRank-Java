@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'codex/**']
   pull_request:
     branches: [master, main]
   workflow_dispatch:
@@ -16,6 +16,10 @@ concurrency:
 jobs:
   verify:
     name: Build and test
+    outputs:
+      lines: ${{ steps.coverage.outputs.LINE }}
+      branches: ${{ steps.coverage.outputs.BRANCH }}
+      instructions: ${{ steps.coverage.outputs.INSTRUCTION }}
     permissions:
       contents: read
     runs-on: ubuntu-latest
@@ -26,13 +30,75 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Set up legacy build JDK
+      - name: Set up JDK 25
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
-          java-version: '8'
+          java-version: '25'
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Build and test with the existing Java 8 toolchain
+      - name: Build, test and enforce coverage
+        run: ./gradlew clean build
+      - name: Summarize coverage
+        id: coverage
+        if: always()
+        run: python3 .github/scripts/coverage.py >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive JARs, test results and coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: java-build-reports
+          path: |
+            **/build/libs/*.jar
+            **/build/reports/
+            **/build/test-results/
+          retention-days: 7
+          if-no-files-found: warn
+
+  readme-status:
+    name: Update README status
+    needs: verify
+    if: always() && !cancelled() && github.event_name == 'push' && (github.ref == 'refs/heads/master' || github.ref == 'refs/heads/main')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Publish build and coverage results
+        env:
+          RESULT: ${{ needs.verify.result }}
+          LINES: ${{ needs.verify.outputs.lines }}
+          BRANCHES: ${{ needs.verify.outputs.branches }}
+          INSTRUCTIONS: ${{ needs.verify.outputs.instructions }}
         run: |
-          bash ./gradlew -I .github/scripts/sonar-classpath.gradle clean test jacocoTestReport sonarCopyLibraries --no-daemon
+          python3 - <<'PY'
+          from datetime import datetime, timezone
+          from os import environ as env
+          from pathlib import Path
+
+          path = Path("README.md")
+          before, start, rest = path.read_text().partition("<!-- ci-status:start -->")
+          _, end, after = rest.partition("<!-- ci-status:end -->")
+          if not start or not end:
+              raise SystemExit("Missing README status markers")
+          result = "✅ Passing" if env["RESULT"] == "success" else "❌ Failing"
+          metrics = " | ".join(env[key] or "—" for key in ("LINES", "BRANCHES", "INSTRUCTIONS"))
+          url = f"{env['GITHUB_SERVER_URL']}/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
+          now = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+          block = [
+              "## CI Status", "",
+              "| Build | Line Coverage | Branch Coverage | Instruction Coverage | Workflow Run |",
+              "| --- | ---: | ---: | ---: | --- |",
+              f"| {result} | {metrics} | [#{env['GITHUB_RUN_NUMBER']}]({url}) |", "",
+              f"`{env['GITHUB_REF_NAME']}` · `{env['GITHUB_SHA'][:7]}` · {now} · Both modules",
+          ]
+          path.write_text(before + start + "\n" + "\n".join(block) + "\n" + end + after)
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add README.md
+          git diff --cached --quiet && exit 0
+          git commit -m "Update README CI status [skip ci]"
+          git push origin "HEAD:$GITHUB_REF_NAME"

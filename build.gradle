@@ -1,29 +1,76 @@
 plugins {
     id 'java'
     id 'jacoco'
+    alias(libs.plugins.sonarqube)
 }
 
-group 'org.example'
-version '1.0-SNAPSHOT'
+allprojects {
+    apply plugin: 'java'
+    apply plugin: 'jacoco'
 
-repositories {
-    mavenCentral()
-}
+    group = 'org.example'
+    version = '1.0-SNAPSHOT'
+    repositories { mavenCentral() }
 
-dependencies {
-    testImplementation 'org.junit.jupiter:junit-jupiter-api:5.4.2'
-    testRuntimeOnly 'org.junit.jupiter:junit-jupiter-engine:5.4.2'
-}
+    java {
+        toolchain.languageVersion = JavaLanguageVersion.of(25)
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.encoding = 'UTF-8'
+        options.release = 17
+    }
 
-test {
-    useJUnitPlatform()
-}
+    dependencies {
+        testImplementation platform(libs.junit.bom)
+        testImplementation libs.junit.jupiter
+        testRuntimeOnly libs.junit.platform.launcher
+    }
 
-jacocoTestReport {
-    reports {
-        xml.enabled = true
-        html.enabled = true
+    jacoco { toolVersion = libs.versions.jacoco.get() }
+    test {
+        useJUnitPlatform()
+        finalizedBy jacocoTestReport
+    }
+    jacocoTestReport {
+        dependsOn test
+        reports {
+            xml.required = true
+            html.required = true
+        }
+    }
+    jacocoTestCoverageVerification {
+        dependsOn jacocoTestReport
+        violationRules {
+            rule {
+                ['LINE', 'BRANCH'].each { metric ->
+                    limit {
+                        counter = metric
+                        value = 'MISSEDCOUNT'
+                        maximum = 0
+                    }
+                }
+            }
+        }
+    }
+    check { dependsOn jacocoTestCoverageVerification }
+
+    sonar {
+        properties {
+            property 'sonar.coverage.jacoco.xmlReportPaths',
+                    layout.buildDirectory.file('reports/jacoco/test/jacocoTestReport.xml').get().asFile.absolutePath
+        }
     }
 }
 
-check.dependsOn jacocoTestReport
+compileJava.options.release = 8
+
+sonar {
+    properties {
+        property 'sonar.projectKey', providers.environmentVariable('SONAR_PROJECT_KEY').getOrElse('vtsyryuk_HackerRank-Java')
+        property 'sonar.organization', providers.environmentVariable('SONAR_ORGANIZATION').getOrElse('vtsyryuk')
+        property 'sonar.host.url', 'https://sonarcloud.io'
+        property 'sonar.qualitygate.wait', 'true'
+        property 'sonar.qualitygate.timeout', '300'
+    }
+}
+tasks.named('sonar') { dependsOn allprojects.collect { it.tasks.named('check') } }

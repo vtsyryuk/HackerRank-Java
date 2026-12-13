@@ -1,23 +1,39 @@
-# SonarCloud
+# SonarCloud and coverage
 
-This repository uses the same GitHub Actions lifecycle as the other vtsyryuk repositories: build/test verification, real coverage where available, then analysis and a required quality-gate result. The scanner and build runtime follow this repository's language and existing build system.
+The root Gradle Sonar plugin analyzes both the original exercises and the
+`interview-prep` subproject. Each project supplies its own Java classes, test
+classpath and JaCoCo XML. There are no coverage exclusions.
 
-## Activate analysis
+## Local checks
 
-1. Import `vtsyryuk/HackerRank-Java` from GitHub into the SonarCloud `vtsyryuk` organization so pull-request decoration is bound to this repository. Use project key `vtsyryuk_HackerRank-Java`. The GitHub repository is public; use a public SonarCloud project.
-2. In SonarCloud Project Administration → Analysis Method, disable Automatic Analysis. GitHub Actions owns analysis and coverage reporting.
-3. Add the GitHub Actions secret `SONAR_TOKEN`, issued to an account/token with Execute Analysis permission on this project. Never commit or paste the token into logs.
-4. Set the GitHub Actions variable `SONAR_ENABLED` to `true`. Optional variables `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` override the checked-in defaults `vtsyryuk` and `vtsyryuk_HackerRank-Java`.
-5. Run **SonarCloud Analysis** manually on the default branch first. Confirm its analysis job and quality gate pass before relying on PR decoration. Select **Sonar way**, the organization default quality gate, in the project settings.
+Use JDK 25 and run `./gradlew clean build`. Production classes target Java 8
+in the root project and Java 17 in the prep module. Tests run on JDK 25.
+Each project's `check` task rejects any missed lines or branches. CI archives
+the JARs, test results and coverage reports for seven days.
 
-Until activation, the analysis job is visibly skipped and the run summary states that no analysis or quality gate ran. Build/test verification continues. Once enabled, a missing token, scanner failure, or failed quality gate fails the analysis job. A successful build alone never claims a successful scan. Fork and Dependabot PRs receive build/test verification without access to analysis credentials; the merged default-branch push is scanned.
+| Module | HTML report |
+| --- | --- |
+| Legacy exercises | `build/reports/jacoco/test/html/index.html` |
+| Interview prep | `interview-prep/build/reports/jacoco/test/html/index.html` |
 
-## Build and coverage
+The corresponding XML file is `jacocoTestReport.xml` next to each HTML folder.
+To scan locally, supply `SONAR_TOKEN` through the environment and run
+`./gradlew clean sonar`. The scan depends on both checks and waits up to
+300 seconds for the server's quality gate.
 
-Scanner inputs: `build/classes/`, `build/reports/`, `build/test-results/`. The workflow uploads these for the analysis job with one-day retention. Coverage comes from the existing test suite, not synthetic or estimated values.
+## GitHub setup
 
-The legacy Java build runs under JDK 8; scanning runs separately under JDK 25 using the compiled bytecode and JaCoCo XML. The existing Gradle wrapper and application compatibility are preserved.
+1. Import the GitHub repository into SonarCloud and disable automatic analysis
+   so the Gradle scan can supply coverage. Select the organization's quality gate.
+2. Set the Actions secret `SONAR_TOKEN` with Execute Analysis permission.
+   The default organization is `vtsyryuk` and the project key is
+   `vtsyryuk_HackerRank-Java`. Override them with the repository variables
+   `SONAR_ORGANIZATION` and `SONAR_PROJECT_KEY` if needed.
+3. Set `SONAR_ENABLED=true` to fail when the secret is missing. An unset flag
+   runs analysis when a token exists and reports a skip otherwise. An explicit
+   `false` pauses analysis. A skipped scan provides no quality gate result.
+4. Run **SonarCloud Analysis** on the default branch to establish a baseline.
+   Check both module paths and their coverage in the dashboard before requiring
+   the gate on pull requests.
 
-After activation, make `SonarCloud analysis and quality gate` a required check in GitHub branch protection if desired. Do not require that job for untrusted PRs whose analysis is intentionally skipped.
-
-All workflow actions are pinned to immutable commits. Permissions are declared per job, and the build/test job receives no SonarCloud token.
+Fork and Dependabot pull requests run CI without the SonarCloud secret.
