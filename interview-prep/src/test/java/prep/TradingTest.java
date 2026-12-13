@@ -44,6 +44,23 @@ class TradingTest {
         assertEquals(List.of(1L, 2L, 3L, 4L, 5L), applied);
     }
 
+    @Test void retryingAppliedInputResumesFailedDrainWithoutReapplyingIt() {
+        var seq = new EventSequencer(101, 4);
+        var applied = new ArrayList<Long>();
+        seq.accept(103, 3, applied::add);
+        seq.accept(104, 4, applied::add);
+        seq.accept(101, 1, applied::add);
+        assertThrows(IllegalStateException.class, () -> seq.accept(102, 2, payload -> {
+            if (payload == 3) throw new IllegalStateException("Transient failure");
+            applied.add(payload);
+        }));
+        assertEquals(103, seq.nextExpected());
+        assertEquals(List.of(1L, 2L), applied);
+        assertTrue(seq.accept(102, 999, applied::add));
+        assertEquals(105, seq.nextExpected());
+        assertEquals(List.of(1L, 2L, 3L, 4L), applied);
+    }
+
     @Test void matchesPriceTimeAndAmendPriority() {
         List<String> trades = new ArrayList<>();
         var book = new OrderBook((maker, taker, price, size) ->
@@ -87,6 +104,36 @@ class TradingTest {
         assertThrows(ArithmeticException.class, () -> position.fill(8, Long.MIN_VALUE + 1, 100));
         assertThrows(ArithmeticException.class, () -> position.fill(8, Long.MIN_VALUE + 3, 100));
         assertEquals(-3, position.quantity());
+    }
+
+    @Test void finalFillWinsOverLateCancelAcknowledgment() {
+        var order = filledDuringCancel();
+        order.canceled();
+        assertEquals(OrderLifecycle.State.FILLED, order.state());
+        assertEquals(0, order.remaining());
+    }
+
+    @Test void finalFillWinsOverLateCancelRejection() {
+        var order = filledDuringCancel();
+        order.cancelRejected();
+        assertEquals(OrderLifecycle.State.FILLED, order.state());
+        assertEquals(0, order.remaining());
+    }
+
+    private static OrderLifecycle filledDuringCancel() {
+        var order = new OrderLifecycle(10);
+        order.acknowledge();
+        order.requestCancel();
+        order.fill(1, 10);
+        return order;
+    }
+
+    @Test void unsolicitedCancelResponseStillFailsAfterOrdinaryFill() {
+        var order = new OrderLifecycle(1);
+        order.acknowledge();
+        order.fill(1, 1);
+        assertThrows(IllegalStateException.class, order::canceled);
+        assertThrows(IllegalStateException.class, order::cancelRejected);
     }
 
     @Test void lifecycleAccountsForFillDuringPendingCancel() {

@@ -24,18 +24,18 @@ public final class EventSequencer {
 
     /** False signals that upstream must recover or retry outside the window. */
     public boolean accept(long sequence, long payload, LongConsumer apply) {
-        if (sequence < next) {
-            return true;
+        if (sequence >= next) {
+            if (sequence == Long.MAX_VALUE || sequence - next >= sequences.length) {
+                return false;
+            }
+            int slot = (int) (sequence % sequences.length);
+            if (sequences[slot] != sequence) {
+                sequences[slot] = sequence;
+                payloads[slot] = payload;
+            }
         }
-        if (sequence == Long.MAX_VALUE || sequence - next >= sequences.length) {
-            return false;
-        }
-        int index = (int) (sequence % sequences.length);
-        if (sequences[index] != sequence) {
-            sequences[index] = sequence;
-            payloads[index] = payload;
-        }
-        index = (int) (next % sequences.length);
+        // Even an already-applied input may be retrying a failed drain.
+        int index = (int) (next % sequences.length);
         while (sequences[index] == next) {
             apply.accept(payloads[index]);
             sequences[index] = -1;

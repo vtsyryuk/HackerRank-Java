@@ -5,6 +5,7 @@ public final class OrderLifecycle {
     public enum State { PENDING_NEW, LIVE, PENDING_CANCEL, FILLED, CANCELED, REJECTED }
 
     private State state = State.PENDING_NEW;
+    private boolean awaitingLateCancelResponse;
     private long remaining;
     private long lastExecution = -1;
 
@@ -18,8 +19,8 @@ public final class OrderLifecycle {
     public void acknowledge() { transition(State.PENDING_NEW, State.LIVE); }
     public void reject() { transition(State.PENDING_NEW, State.REJECTED); }
     public void requestCancel() { transition(State.LIVE, State.PENDING_CANCEL); }
-    public void cancelRejected() { transition(State.PENDING_CANCEL, State.LIVE); }
-    public void canceled() { transition(State.PENDING_CANCEL, State.CANCELED); }
+    public void cancelRejected() { completeCancel(State.LIVE); }
+    public void canceled() { completeCancel(State.CANCELED); }
 
     public void fill(long executionSequence, long quantity) {
         if (executionSequence <= lastExecution) return;
@@ -29,7 +30,18 @@ public final class OrderLifecycle {
         if (quantity <= 0 || quantity > remaining) throw new IllegalArgumentException("Invalid fill");
         remaining -= quantity;
         lastExecution = executionSequence;
-        if (remaining == 0) state = State.FILLED;
+        if (remaining == 0) {
+            awaitingLateCancelResponse = state == State.PENDING_CANCEL;
+            state = State.FILLED;
+        }
+    }
+
+    private void completeCancel(State outcome) {
+        if (awaitingLateCancelResponse) {
+            awaitingLateCancelResponse = false;
+            return;
+        }
+        transition(State.PENDING_CANCEL, outcome);
     }
 
     private void transition(State expected, State target) {
