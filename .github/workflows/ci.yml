@@ -2,7 +2,7 @@ name: CI
 
 on:
   push:
-    branches: [master, main]
+    branches: [master, main, 'codex/**']
   pull_request:
     branches: [master, main]
   workflow_dispatch:
@@ -26,13 +26,28 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Set up legacy build JDK
+      - name: Set up JDK 25
         uses: actions/setup-java@de7274f081f381c8f8158605e0321c36c376e2e6 # v6.0.1
         with:
           distribution: temurin
-          java-version: '8'
+          java-version: '25'
+      - name: Validate Gradle wrapper
+        uses: gradle/actions/wrapper-validation@8da46b539cd8fe6ab27ca75128919a18d757604c
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-      - name: Build and test with the existing Java 8 toolchain
-        run: |
-          bash ./gradlew -I .github/scripts/sonar-classpath.gradle clean test jacocoTestReport sonarCopyLibraries --no-daemon
+      - name: Build, test and enforce coverage
+        run: ./gradlew clean build
+      - name: Summarize coverage
+        if: always()
+        run: python3 .github/scripts/coverage.py >> "$GITHUB_STEP_SUMMARY"
+      - name: Archive JARs, test results and coverage
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: java-build-reports
+          path: |
+            **/build/libs/*.jar
+            **/build/reports/
+            **/build/test-results/
+          retention-days: 7
+          if-no-files-found: warn

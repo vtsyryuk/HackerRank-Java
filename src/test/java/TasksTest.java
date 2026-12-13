@@ -6,6 +6,17 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 public class TasksTest {
 
     @Test
+    void duplicateAndTransitiveConnectionsDoNotGrowTheCircle() {
+        int[][] links = {{1, 2}, {2, 1}, {2, 3}, {1, 3}};
+        assertArrayEquals(new int[]{2, 2, 3, 3}, Tasks.maxCircle(links));
+    }
+
+    @Test
+    void repeatingZerosHasZeroDigitalRoot() {
+        assertEquals(0, Tasks.superDigit("000", 7));
+    }
+
+    @Test
     void testRepeatedString() {
         assertEquals(0, Tasks.repeatedString(null, 10));
         assertEquals(0, Tasks.repeatedString("", 10));

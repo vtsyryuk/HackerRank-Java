@@ -10,7 +10,7 @@ From the repository root, run:
 ./interview-prep/verify.sh
 ```
 
-Requires JDK 17 or newer, Bash, curl, Python 3, and Maven Central access on first run. The script compiles Java 17 bytecode and runs JUnit Jupiter. JaCoCo verifies 100% line and branch coverage across this prep module. Open `interview-prep/build/coverage/index.html` for the per-class report.
+Use JDK 25. The script runs `./gradlew :interview-prep:check` and targets Java 17 for the exercises. JaCoCo enforces 100% line and branch coverage. Open `interview-prep/build/reports/jacoco/test/html/index.html` for the per-class report.
 
 | Area | Code |
 | --- | --- |
@@ -22,4 +22,4 @@ Requires JDK 17 or newer, Bash, curl, Python 3, and Maven Central access on firs
 | Execution | [TWAP](src/main/java/prep/Twap.java), [VWAP](src/main/java/prep/Vwap.java), [POV](src/main/java/prep/Pov.java), [Implementation Shortfall](src/main/java/prep/ImplementationShortfall.java), [Smart Order Router](src/main/java/prep/SmartOrderRouter.java), [Passive Execution](src/main/java/prep/PassiveExecution.java), [Internalization](src/main/java/prep/Internalization.java) |
 | Execution state and simulation | [ParentExecution](src/main/java/prep/ParentExecution.java), [ExecutionReplay](src/main/java/prep/ExecutionReplay.java), [VwapCalculator](src/main/java/prep/VwapCalculator.java) |
 
-The prep code lives in its own Java 17 module directory so the legacy Gradle project can retain its existing toolchain. The sequencer, ring, limiter and execution schedules avoid per-call allocation after construction under their documented input and ownership contracts. Matching uses standard Java collections for interview readability. A deployment latency target requires measurements against a specified workload, machine and latency budget.
+The sequencer, ring, limiter and execution schedules avoid per-call allocation after construction under their documented input and ownership contracts. Matching uses standard Java collections for interview readability. A deployment latency target requires measurements against a specified workload, machine and latency budget.
