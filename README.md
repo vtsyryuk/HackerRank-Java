@@ -14,9 +14,9 @@ Both modules build with JDK 25.
 
 | Build | Line Coverage | Branch Coverage | Instruction Coverage | Workflow Run |
 | --- | ---: | ---: | ---: | --- |
-| ✅ Passing | 100.00% | 100.00% | 100.00% | [#22](https://github.com/vtsyryuk/HackerRank-Java/actions/runs/49081770490) |
+| ✅ Passing | 100.00% | 100.00% | 100.00% | [#28](https://github.com/vtsyryuk/HackerRank-Java/actions/runs/50476531984) |
 
-`master` · `7e66e1a` · 2026-12-13 07:27 UTC · Both modules
+`master` · `78cfa26` · 2026-12-19 10:31 UTC · Both modules
 <!-- ci-status:end -->
 
 [CodeQL](https://github.com/vtsyryuk/HackerRank-Java/actions/workflows/codeql.yml) · [Dependency Review](https://github.com/vtsyryuk/HackerRank-Java/actions/workflows/dependency-review.yml) · [SonarCloud quality gate](https://sonarcloud.io/dashboard?id=vtsyryuk_HackerRank-Java) · [SonarCloud setup](./.github/SONARCLOUD.md)
